@@ -22,7 +22,7 @@ on:
       limit:
         description: "Сколько узлов проверить за прогон"
         required: false
-        default: "180"
+        default: "600"
 
 concurrency:
   group: pool-refresh
@@ -34,7 +34,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -56,7 +56,8 @@ jobs:
       - name: Собрать очередь кандидатов
         working-directory: vpn-hub-lite/tools/agent
         env:
-          LIMIT: ${{ github.event.inputs.limit || '180' }}
+          POOL_LIMIT: ${{ github.event.inputs.limit || '600' }}
+          POOL_SOURCES: ${{ secrets.POOL_SOURCES }}
         run: node refresh_pool.mjs prep
 
       - name: Проверить туннели

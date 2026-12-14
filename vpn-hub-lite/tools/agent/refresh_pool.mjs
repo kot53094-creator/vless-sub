@@ -43,7 +43,10 @@ loadPoolEnv();
 const BASE = (process.env.BASE_URL ?? "").replace(/\/$/, "");
 const TOKEN = process.env.CHECK_TOKEN ?? "";
 const XRAY = process.env.XRAY_BIN ?? "xray";
-const LIMIT = Number(process.env.POOL_LIMIT ?? 240);
+const LIMIT = Math.min(
+  800,
+  Math.max(1, Number(process.env.POOL_LIMIT ?? process.env.LIMIT ?? 240) || 240),
+);
 
 // Два режима, потому что проверка туннелей идёт отдельным шагом Actions:
 //   node refresh_pool.mjs prep   — собрать кандидатов, записать nodes.json;
@@ -73,7 +76,7 @@ if (!PREP_ONLY && (!BASE || !TOKEN)) {
  * Списки, которые действительно отвечают. Три адреса из старой инструкции
  * отдают 404: репозитории переименованы. Эти проверены вручную.
  */
-const SOURCES = [
+const DEFAULT_SOURCES = [
   "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
   "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt",
   "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt",
@@ -81,6 +84,18 @@ const SOURCES = [
   "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/all_configs.txt",
   "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
 ];
+
+// Дополнительные списки не храним в публичном репозитории: они приходят
+// из секрета POOL_SOURCES (по ссылке на строку) и могут меняться без правки
+// кода. Приватные и платные подписки сюда попадать не должны.
+function envSources() {
+  return (process.env.POOL_SOURCES ?? "")
+    .split(/[\r\n,;]+/)
+    .map((line) => line.trim())
+    .filter((line) => /^https?:\/\//i.test(line));
+}
+
+const SOURCES = [...new Set([...DEFAULT_SOURCES, ...envSources()])];
 
 const BLOCK = new Set(["JP", "US", "NL", "BG", "NO", "CH"]);
 const FLAG_RE = /[\u{1F1E6}-\u{1F1FF}]{2}/u;
@@ -126,10 +141,25 @@ function parseVless(line) {
   };
 }
 
+// Многие публичные списки отдают подписку целиком в base64. Без этого
+// разбора источник выглядел пустым, хотя внутри сотни ключей.
+function decodeIfBase64(text) {
+  if (/vless:\/\//i.test(text)) return text;
+  const compact = text.trim().replace(/\s+/g, "");
+  if (compact.length < 32 || !/^[A-Za-z0-9+/=_-]+$/.test(compact)) return text;
+  try {
+    const normalized = compact.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = Buffer.from(normalized, "base64").toString("utf8");
+    return /vless:\/\//i.test(decoded) ? decoded : text;
+  } catch {
+    return text;
+  }
+}
+
 async function fetchText(url) {
   const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0" } });
   if (!res.ok) throw new Error(`${res.status}`);
-  return res.text();
+  return decodeIfBase64(await res.text());
 }
 
 async function collect() {
@@ -354,12 +384,16 @@ function interleave(nodes) {
 
 /** Шаг 1: собрать кандидатов, отсеять по TCP и записать nodes.json для агента. */
 async function prep() {
+  console.log(`источников: ${SOURCES.length}, лимит проверки: ${LIMIT}`);
   const { nodes, hy2 } = await collect();
   console.log(`кандидатов VLESS: ${nodes.length}, hysteria2 в списках: ${hy2.length}`);
 
   const pooled = interleave(nodes);
   console.log(`всего кандидатов до отсева: ${pooled.length}`);
-  const reachable = await filterReachable(pooled.slice(0, LIMIT * 3));
+  // Берём с запасом: TCP-отсев выбрасывает больше половины, а туннельная
+  // проверка всё равно ограничена LIMIT. Раньше проверялось только LIMIT*3,
+  // и при большом списке до туннеля доходили случайные узлы из начала.
+  const reachable = await filterReachable(pooled.slice(0, Math.max(LIMIT * 4, 800)));
   console.log(`порт отвечает у ${reachable.length}`);
   const candidates = reachable.slice(0, LIMIT);
   console.log(`в туннельную проверку: ${candidates.length}`);
