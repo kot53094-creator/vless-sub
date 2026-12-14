@@ -170,7 +170,7 @@ async function collect() {
     try {
       text = await fetchText(url);
     } catch (error) {
-      console.log(`источник недоступен: ${url} (${error.message})`);
+      console.log(`источник недоступен: ${new URL(url).host} (${error.message})`);
       continue;
     }
     let nodes = 0;
