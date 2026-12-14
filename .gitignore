@@ -64,8 +64,9 @@ vpn-hub-lite/tools/agent/*.log
 vpn-hub-lite/tools/agent/checks.log
 vpn-hub-lite/tools/agent/links-test.txt
 vpn-hub-lite/tools/agent/nodes.json
+vpn-hub-lite/tools/agent/pool-candidates.json
 
-# Дампы базы: содержат токены подписок и ссылки источников
+# пїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅ: пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅ пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ
 backups/
 vpn-hub-lite/backups/
 
