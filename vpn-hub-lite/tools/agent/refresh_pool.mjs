@@ -446,16 +446,25 @@ async function finish() {
     .sort((a, b) => (a.result.latency ?? 1e9) - (b.result.latency ?? 1e9));
 
   const geo = await geocode(alive.map((item) => item.node.host));
-  const rows = alive
-    .map((item) => {
-      const info =
-        geo.get(item.node.host) ??
-        (item.node.country ? { cc: item.node.country, country: null, city: null } : null);
-      return info ? { item, info } : null;
-    })
-    .filter((entry) => entry !== null)
-    .map((entry, idx) => toRow(entry.item.node, entry.item.result, entry.info, idx))
-    .filter((row) => row.country_code && !BLOCK.has(row.country_code));
+  const rows = [];
+  let noGeo = 0;
+  let blocked = 0;
+  for (const item of alive) {
+    const info =
+      geo.get(item.node.host) ??
+      (item.node.country ? { cc: item.node.country, country: null, city: null } : null);
+    if (!info) {
+      noGeo += 1;
+      continue;
+    }
+    const row = toRow(item.node, item.result, info, rows.length);
+    if (!row.country_code || BLOCK.has(row.country_code)) {
+      blocked += 1;
+      continue;
+    }
+    rows.push(row);
+  }
+  console.log(`в пул: ${rows.length} (без страны: ${noGeo}, страна из блока: ${blocked})`);
 
   const white = rows.filter((row) => [443, 8443].includes(row.port));
 
